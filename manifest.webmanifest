@@ -1,1 +1,1 @@
-{"name":"FREQUENCY — Thailand 2026","short_name":"FREQUENCY","start_url":"./","display":"standalone","background_color":"#0b0d10","theme_color":"#0b0d10","description":"Private crew communication portal prototype","icons":[]}
+{"name":"FREQUENCY — Thailand 2026","short_name":"FREQUENCY","start_url":"./","scope":"./","display":"standalone","background_color":"#0b0d10","theme_color":"#0b0d10","description":"Private crew communication portal prototype","icons":[{"src":"./frequency-icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}
