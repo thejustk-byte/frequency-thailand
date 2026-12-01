@@ -1,22 +1,46 @@
-# FREQUENCY — Thailand 2026
 
-A mobile-first, offline-capable crew portal prototype for a 10-person festival group.
+# Silent Frequency
 
-## Works in build 0.1
-- Installable web-app shell with offline caching after the first visit.
-- Local-only message pad/history on this device.
-- Local GPS readout when browser permission is granted.
-- Explicit online/offline status and honest capability labels.
+*A space for thoughts, connections, and conversations that resonate.*
 
-## Not implemented yet
-- Cross-device message transport.
-- Live push-to-talk audio transport.
-- Bluetooth mesh or radio-frequency transmission.
-- Remote location sharing.
+## About
 
-A browser-only app cannot provide reliable, cross-platform offline Bluetooth voice across iOS Safari and Android. A native iOS/Android transport layer and real-device testing are required for Bluetooth/local peer networking. Any radio hardware or frequency use in Thailand must be checked against NBTC rules and festival policy.
+Silent Frequency is a collaborative creative project exploring the connection between people, thoughts, emotions, and shared experiences.
 
-## Run
-Serve this folder over HTTPS or localhost. Open `index.html` in a modern browser. PWA installation and service workers require HTTPS or localhost.
+It's built around a simple idea: meaningful connections don't always need constant communication. Sometimes, understanding exists in the spaces between words.
 
-Repository: https://github.com/thejustk-byte/frequency-thailand
+## Vision
+
+To create a digital space that reflects authenticity, individuality, expression, and connection.
+
+## Collaboration
+
+This project is open to collaborative contributions.
+
+Contributors can participate in:
+- Ideas and creative direction
+- Content and storytelling
+- Design and user experience
+- Development and experimentation
+
+## Getting Started
+
+1. Accept the GitHub repository invitation.
+2. Clone the repository.
+3. Explore the existing files and project structure.
+4. Create a separate branch before making changes.
+5. Commit and push your contributions.
+6. Submit a Pull Request for review.
+
+## Contributors
+
+- Project Creator
+- Collaborators
+
+## Project Status
+
+Currently in development.
+
+---
+
+*Find your frequency. Connect beyond the noise.*
