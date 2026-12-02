@@ -39,7 +39,7 @@ async function decode(row){
 function append(m){if(!messages.some(x=>x.id===m.id)){messages.push(m);messages.sort((a,b)=>a.created_at.localeCompare(b.created_at));messages=messages.slice(-60);render()}}
 function options(){
  const buttons=$("#conversationList");buttons.replaceChildren();
- for(const t of topics){const button=document.createElement("button");button.type="button";button.className="conversation-card";button.textContent=t.name;button.addEventListener("click",()=>{chatOpen=true;switchTopic(t.id)});buttons.append(button)}
+  for(const t of topics){const button=document.createElement("button");button.type="button";button.className="conversation-card";button.textContent=t.name;button.addEventListener("click",()=>{chatOpen=true;switchTopic(t.id);document.querySelector('[data-view="chats"]').click()});buttons.append(button)}
  const el=$("#topicSelect");el.replaceChildren();
  for(const t of topics){const option=document.createElement("option");option.value=t.id;option.textContent=t.name;el.append(option)}
  el.value=active;
@@ -60,7 +60,7 @@ async function addTopic(name){
 async function switchTopic(id){
  await leaveVoice();
  const version=++epoch,current=room;active=id;input.value="";messages=[];render();enabled(false);options();
- $("#conversationTitle").textContent=topics.find(t=>t.id===id)?.name||"Conversation";$("#homeView").hidden=chatOpen;$("#chatView").hidden=!chatOpen;status("Loading conversation…");
+ $("#conversationTitle").textContent=topics.find(t=>t.id===id)?.name||"Conversation";const groupTabSelected=document.querySelector('[data-view="groups"]')?.getAttribute("aria-current")==="page";$("#homeView").hidden=!groupTabSelected;$("#chatView").hidden=groupTabSelected;status("Loading conversation…");
  const result=await client.from("encrypted_messages").select("*").eq("room_id",current).eq("topic_id",id).order("created_at",{ascending:false}).limit(60);
  if(result.error){if(version===epoch)status(result.error.message,"error");return}
  try{
@@ -71,7 +71,7 @@ async function switchTopic(id){
  }catch{if(version===epoch){enabled(false);status("Cannot decrypt this conversation. Use the correct encrypted crew invitation.","error")}}
 }
 async function enter(mode){
- await leaveVoice();if(presence){presence.stop();presence=null}chatOpen=false;
+ await leaveVoice();if(presence){presence.stop();presence=null}chatOpen=true;
  const name=$("#displayName").value.trim();if(!name){status("Enter your name.","error");return}
  $("#createRelay").disabled=true;$("#connectRelay").disabled=true;enabled(false);connected=false;++epoch;
  try{
@@ -110,7 +110,7 @@ $("#topicSelect").addEventListener("change",e=>{chatOpen=true;switchTopic(e.targ
 $("#newTopicForm").addEventListener("submit",async event=>{
  event.preventDefault();const name=$("#newTopicName").value.trim();if(!name||!room||!connected)return;
  const button=event.currentTarget.querySelector("button");button.disabled=true;
- try{const id=await addTopic(name);await loadTopics();$("#newTopicName").value="";chatOpen=true;await switchTopic(id)}
+ try{const id=await addTopic(name);await loadTopics();$("#newTopicName").value="";chatOpen=true;await switchTopic(id);document.querySelector('[data-view="chats"]').click()}
  catch(error){status(error.message,"error")}finally{button.disabled=false}
 });
 form.addEventListener("submit",async event=>{
@@ -157,7 +157,7 @@ addEventListener("blur",()=>voice?.talk(false));
 addEventListener("pagehide",()=>{voice?.talk(false);voice?.stream?.getTracks().forEach(track=>track.stop())});
 document.addEventListener("visibilitychange",()=>{if(document.hidden)leaveVoice()});
 
-$("#backConversations").addEventListener("click",async()=>{await leaveVoice();chatOpen=false;$("#homeView").hidden=false;$("#chatView").hidden=true});
+$("#backConversations").addEventListener("click",async()=>{await leaveVoice();chatOpen=false;document.querySelector('[data-view="groups"]').click()});
 FrequencyAccess.beforeEmail=persist;
 (async()=>{
  try{const verified=await FrequencyAccess.init();
@@ -166,3 +166,4 @@ FrequencyAccess.beforeEmail=persist;
  else status("Sign in with the email approved by your crew owner.");
  }catch(error){status(error.message,"error")}
 })();
+
