@@ -9,7 +9,7 @@ $("#displayName").value=saved.name||"";
 function status(text,kind=""){ $("#relayStatus").textContent=text;$("#relayStatus").dataset.kind=kind}
 function enabled(yes){input.disabled=!yes;send.disabled=!yes;$("#joinVoice").disabled=!yes;$("#chatTag").textContent=yes?"ENCRYPTED · LIVE":"DISCONNECTED"}
 function persist(){localStorage.setItem(PROFILE,JSON.stringify({name:$("#displayName").value.trim(),secret,invite}))}
-function url(){return location.origin+location.pathname+"?build=11#invite="+encodeURIComponent(invite)+"&key="+encodeURIComponent(secret)}
+function url(){return location.origin+location.pathname+"?build=12#invite="+encodeURIComponent(invite)+"&key="+encodeURIComponent(secret)}
 function showInvite(){
  $("#invitePanel").hidden=false;$("#inviteQr").replaceChildren();
  $("#inviteLink").href=url();$("#inviteLink").textContent="Open encrypted crew invitation";
@@ -159,6 +159,7 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden)leaveVoice(
 
 $("#backConversations").addEventListener("click",async()=>{await leaveVoice();chatOpen=false;$("#homeView").hidden=false;$("#chatView").hidden=true});
 FrequencyAccess.beforeEmail=persist;
+FrequencyAccess.afterVerify=()=>{if(invite&&secret&&$("#displayName").value.trim())enter("join");else status("Email verified. Enter your name and tap Join crew.");};
 (async()=>{
  try{const verified=await FrequencyAccess.init();
  if(verified&&saved.name&&invite&&secret){status("Opening your crew…");await enter("join")}
