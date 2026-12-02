@@ -1,106 +1,127 @@
-const $=s=>document.querySelector(s);
-const LOCAL_KEY="frequency-relay-profile-v2";
-const list=$("#messages"), form=$("#messageForm"), input=$("#messageInput"), sendButton=form.querySelector("button");
-let client=null, channel=null, roomId="", messages=[];
-const invitedCode = new URLSearchParams(location.hash.slice(1)).get("invite");
-function inviteUrl(code){return location.origin+location.pathname+"?build=6#invite="+encodeURIComponent(code)}
-function showInvite(code){const box=$("#invitePanel");box.hidden=false;const url=inviteUrl(code);$("#inviteLink").href=url;$("#inviteLink").textContent="Open crew invitation";const target=$("#inviteQr");target.innerHTML="";if(window.QRCode)new QRCode(target,{text:url,width:256,height:256,correctLevel:QRCode.CorrectLevel.M});else target.textContent="QR unavailable. Use the invitation link below.";}
-function randomCode(){return Array.from(crypto.getRandomValues(new Uint8Array(24)),v=>v.toString(16).padStart(2,"0")).join("")}
-
-function configured(){const c=window.FREQUENCY_CONFIG;return c&&c.supabaseUrl&&c.supabaseAnonKey&&!c.supabaseUrl.includes("YOUR-PROJECT")&&!c.supabaseAnonKey.includes("YOUR-PUBLISHABLE")}
-function time(value){return new Intl.DateTimeFormat(undefined,{hour:"2-digit",minute:"2-digit"}).format(new Date(value))}
-function setRelayStatus(text,kind=""){const el=$("#relayStatus");el.textContent=text;el.dataset.kind=kind}
-function setConnected(yes){input.disabled=!yes;sendButton.disabled=!yes;$("#chatTag").textContent=yes?"LIVE RELAY":"SETUP REQUIRED";$("#chatTag").classList.toggle("live",yes);input.placeholder=yes?"Type a crew message…":"Connect to write a crew message…"}
-function render(){list.innerHTML="";if(!messages.length){list.innerHTML='<div class="empty">No crew messages yet.<br><small>Messages in this conversation will appear here.</small></div>';return}for(const item of messages){const el=document.createElement("div");el.className="bubble";const sender=document.createElement("b");sender.textContent=item.sender;const body=document.createElement("span");body.textContent=item.body;const stamp=document.createElement("time");stamp.textContent=time(item.created_at);el.append(sender,body,stamp);list.append(el)}list.scrollTop=list.scrollHeight}
-function append(message){if(!messages.some(item=>item.id===message.id)){messages.push(message);messages=messages.slice(-60);render()}}
-async function readyClient(){
-  if(!configured())throw new Error("Relay is not configured yet.");
-  if(!client)client=window.supabase.createClient(window.FREQUENCY_CONFIG.supabaseUrl,window.FREQUENCY_CONFIG.supabaseAnonKey);
-  const {data:{session}}=await client.auth.getSession();
-  if(!session){const {error}=await client.auth.signInAnonymously();if(error)throw error}
+const $=s=>document.querySelector(s), C=FrequencyCrypto, PROFILE="frequency-encrypted-profile-v1";
+const list=$("#messages"),input=$("#messageInput"),form=$("#messageForm"),send=form.querySelector("button");
+let client,key,room="",secret="",invite="",channel,topics=[],active="",messages=[],connected=false,epoch=0;
+const params=new URLSearchParams(location.hash.slice(1));
+let saved={};try{saved=JSON.parse(localStorage.getItem(PROFILE)||"{}")}catch{}
+secret=params.get("key")||saved.secret||"";invite=params.get("invite")||saved.invite||"";
+$("#displayName").value=saved.name||"";
+function status(text,kind=""){ $("#relayStatus").textContent=text;$("#relayStatus").dataset.kind=kind}
+function enabled(yes){input.disabled=!yes;send.disabled=!yes;$("#chatTag").textContent=yes?"ENCRYPTED · LIVE":"DISCONNECTED"}
+function persist(){localStorage.setItem(PROFILE,JSON.stringify({name:$("#displayName").value.trim(),secret,invite}))}
+function url(){return location.origin+location.pathname+"?build=7#invite="+encodeURIComponent(invite)+"&key="+encodeURIComponent(secret)}
+function showInvite(){
+ $("#invitePanel").hidden=false;$("#inviteQr").replaceChildren();
+ $("#inviteLink").href=url();$("#inviteLink").textContent="Open encrypted crew invitation";
+ if(window.QRCode)new QRCode($("#inviteQr"),{text:url(),width:256,height:256,correctLevel:QRCode.CorrectLevel.M});
 }
-let activeTopic="General", viewVersion=0, connected=false, topicNames=[], drafts=new Map();
-function topicOptions(names){
- topicNames=[...new Set(names)].sort((a,b)=>a==="General"?-1:b==="General"?1:a.localeCompare(b));
- const select=$("#topicSelect");select.replaceChildren();
- for(const name of topicNames){const option=document.createElement("option");option.value=name;option.textContent=name;select.append(option)}
- select.value=activeTopic;
+async function auth(){
+ if(!crypto.subtle)throw new Error("Encryption requires HTTPS and a supported browser.");
+ if(!client){const cfg=window.FREQUENCY_CONFIG;client=supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey)}
+ const session=await client.auth.getSession();if(session.error)throw session.error;
+ if(!session.data.session){const result=await client.auth.signInAnonymously();if(result.error)throw result.error}
+}
+function render(){
+ list.replaceChildren();
+ if(!messages.length){const el=document.createElement("div");el.className="empty";el.textContent="No encrypted messages in this conversation yet.";list.append(el)}
+ for(const m of messages){const el=document.createElement("div");el.className="bubble";
+ const sender=document.createElement("b");sender.textContent=m.sender;
+ const body=document.createElement("span");body.textContent=m.body;
+ const time=document.createElement("time");time.textContent=new Date(m.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});
+ el.append(sender,body,time);list.append(el)}
+ list.scrollTop=list.scrollHeight;
+}
+async function decode(row){
+ const value=await C.open(key,row,"message");
+ if(typeof value.body!=="string"||typeof value.sender!=="string")throw new Error("Invalid message");
+ return {...row,body:value.body,sender:value.sender};
+}
+function append(m){if(!messages.some(x=>x.id===m.id)){messages.push(m);messages.sort((a,b)=>a.created_at.localeCompare(b.created_at));messages=messages.slice(-60);render()}}
+function options(){
+ const el=$("#topicSelect");el.replaceChildren();
+ for(const t of topics){const option=document.createElement("option");option.value=t.id;option.textContent=t.name;el.append(option)}
+ el.value=active;
 }
 async function loadTopics(){
- const currentRoom=roomId;
- const result=await client.from("crew_topics").select("name").eq("room_id",currentRoom);
+ const current=room,version=epoch,ownKey=key;
+ const result=await client.from("encrypted_topics").select("*").eq("room_id",current).order("created_at");
  if(result.error)throw result.error;
- if(roomId===currentRoom)topicOptions(result.data.map(row=>row.name));
+ const decoded=await Promise.all(result.data.map(async row=>{const value=await C.open(ownKey,row,"topic");if(typeof value.name!=="string")throw new Error("Invalid topic");return {...row,name:value.name}}));
+ if(current!==room||version!==epoch)return;
+ topics=decoded;options();
 }
-async function selectTopic(name){
- drafts.set(roomId+":"+activeTopic,input.value);
- activeTopic=name;const version=++viewVersion,currentRoom=roomId;
- messages=[];render();setConnected(false);$("#topicSelect").value=name;
- $("#conversationTitle").textContent=name;input.value=drafts.get(roomId+":"+name)||"";
- setRelayStatus("Loading "+name+"…");
- const result=await client.from("crew_messages_secure").select("id,room_id,topic,sender,body,created_at").eq("room_id",currentRoom).eq("topic",name).order("created_at",{ascending:false}).limit(60);
- if(version!==viewVersion||roomId!==currentRoom)return;
- if(result.error){setRelayStatus(result.error.message,"error");return}
- const incoming=messages;
- messages=[];for(const item of [...(result.data||[]).reverse(),...incoming])append(item);
- render();setConnected(connected);setRelayStatus(name+" · "+(connected?"Live conversation":"Reconnecting…"),connected?"ok":"");
+async function addTopic(name){
+ const id=crypto.randomUUID(), envelope=await C.seal(key,{name},"topic",room,id,id);
+ const result=await client.from("encrypted_topics").insert({id,room_id:room,...envelope});
+ if(result.error)throw result.error;return id;
 }
-async function enterRoom(mode){
- const sender=$("#displayName").value.trim(),code=mode==="create"?randomCode():$("#roomCode").value.trim();
- if(mode==="create")$("#roomCode").value=code;
- if(!sender||code.length<8){setRelayStatus("Enter your name and open your crew invitation.","error");return}
- $("#createRelay").disabled=true;$("#connectRelay").disabled=true;
+async function switchTopic(id){
+ const version=++epoch,current=room;active=id;input.value="";messages=[];render();enabled(false);options();
+ $("#conversationTitle").textContent=topics.find(t=>t.id===id)?.name||"Conversation";status("Decrypting conversation…");
+ const result=await client.from("encrypted_messages").select("*").eq("room_id",current).eq("topic_id",id).order("created_at",{ascending:false}).limit(60);
+ if(result.error){if(version===epoch)status(result.error.message,"error");return}
  try{
-  connected=false;setConnected(false);++viewVersion;
+  const rows=await Promise.all(result.data.map(decode));
+  if(version!==epoch||current!==room)return;
+  const live=messages;messages=[];for(const row of [...rows.reverse(),...live])append(row);
+  render();enabled(connected);status("Encrypted conversation · "+(connected?"live":"reconnecting"),"ok");
+ }catch{if(version===epoch){enabled(false);status("Cannot decrypt this conversation. Use the correct encrypted crew invitation.","error")}}
+}
+async function enter(mode){
+ const name=$("#displayName").value.trim();if(!name){status("Enter your name.","error");return}
+ $("#createRelay").disabled=true;$("#connectRelay").disabled=true;enabled(false);connected=false;++epoch;
+ try{
   if(channel){await client.removeChannel(channel);channel=null}
-  await readyClient();
-  const result=await client.rpc(mode==="create"?"create_crew_room":"join_crew_room",{p_invite_code:code});
-  if(result.error)throw result.error;
-  roomId=result.data;activeTopic="General";messages=[];input.value="";render();showInvite(code);
-  await loadTopics();$("#topicPanel").hidden=false;
-  const currentRoom=roomId;
-  channel=client.channel("crew-messages-"+currentRoom)
-   .on("postgres_changes",{event:"INSERT",schema:"public",table:"crew_messages_secure",filter:"room_id=eq."+currentRoom},payload=>{
-     if(roomId===currentRoom&&(payload.new.topic||"General")===activeTopic)append(payload.new);
+  if(mode==="create"){secret=C.newSecret();invite=Array.from(crypto.getRandomValues(new Uint8Array(24)),x=>x.toString(16).padStart(2,"0")).join("")}
+  key=await C.key(secret);await auth();
+  const result=await client.rpc(mode==="create"?"create_encrypted_crew":"join_crew_room",{p_invite_code:invite});
+  if(result.error)throw result.error;room=result.data;topics=[];active="";messages=[];
+  const flag=await client.from("crew_rooms").select("encrypted").eq("id",room).single();
+  if(flag.error)throw flag.error;if(!flag.data.encrypted)throw new Error("This is an older plaintext crew. Create an encrypted crew and share its new QR.");
+  if(mode==="create")for(const name of ["General","Tomorrowland","Chiang Mai"])await addTopic(name);
+  await loadTopics();if(!topics.length)throw new Error("No encrypted conversations found. Ask the creator to finish setting up this crew.");
+  active=topics[0].id;options();showInvite();persist();$("#topicPanel").hidden=false;
+  const current=room;
+  channel=client.channel("encrypted-crew-"+current)
+   .on("postgres_changes",{event:"INSERT",schema:"public",table:"encrypted_messages",filter:"room_id=eq."+current},async event=>{
+    const version=epoch,id=active;if(event.new.topic_id!==id||room!==current)return;
+    try{const row=await decode(event.new);if(version===epoch&&active===id&&room===current)append(row)}
+    catch{status("An encrypted message could not be verified.","error")}
    })
-   .on("postgres_changes",{event:"INSERT",schema:"public",table:"crew_topics",filter:"room_id=eq."+currentRoom},payload=>{
-     if(roomId===currentRoom)topicOptions([...topicNames,payload.new.name]);
-   })
-   .subscribe(async status=>{
-    if(roomId!==currentRoom)return;
-    if(status==="SUBSCRIBED"){connected=true;await loadTopics();await selectTopic(activeTopic)}
-    else if(["CHANNEL_ERROR","TIMED_OUT","CLOSED"].includes(status)){connected=false;setConnected(false);setRelayStatus("Connection interrupted. Rejoin your crew if it does not reconnect.","error")}
+   .on("postgres_changes",{event:"INSERT",schema:"public",table:"encrypted_topics",filter:"room_id=eq."+current},()=>loadTopics().catch(()=>status("A conversation could not be decrypted.","error")))
+   .subscribe(async state=>{
+    if(room!==current)return;
+    if(state==="SUBSCRIBED"){connected=true;await switchTopic(active)}
+    else if(["CHANNEL_ERROR","CLOSED","TIMED_OUT"].includes(state)){connected=false;enabled(false);status("Connection interrupted. Rejoin to reconnect.","error")}
    });
-  localStorage.setItem(LOCAL_KEY,JSON.stringify({sender,code}));
- }catch(error){setConnected(false);setRelayStatus(error.message||"Could not connect.","error")}
+ }catch(error){enabled(false);$("#topicPanel").hidden=true;status(error.name==="OperationError"?"Wrong encryption key or modified data. Ask for the correct QR.":error.message,"error")}
  finally{$("#createRelay").disabled=false;$("#connectRelay").disabled=false}
 }
-$("#topicSelect").addEventListener("change",event=>selectTopic(event.target.value));
+$("#createRelay").addEventListener("click",()=>enter("create"));
+$("#connectRelay").addEventListener("click",()=>enter("join"));
+$("#topicSelect").addEventListener("change",e=>switchTopic(e.target.value));
 $("#newTopicForm").addEventListener("submit",async event=>{
- event.preventDefault();if(!roomId)return;
- const name=$("#newTopicName").value.trim();if(!name)return;
+ event.preventDefault();const name=$("#newTopicName").value.trim();if(!name||!room||!connected)return;
  const button=event.currentTarget.querySelector("button");button.disabled=true;
- try{
-  const result=await client.from("crew_topics").insert({room_id:roomId,name});
-  if(result.error&&result.error.code!=="23505")throw result.error;
-  await loadTopics();$("#newTopicName").value="";await selectTopic(name);
- }catch(error){setRelayStatus(error.message,"error")}finally{button.disabled=false}
+ try{const id=await addTopic(name);await loadTopics();$("#newTopicName").value="";await switchTopic(id)}
+ catch(error){status(error.message,"error")}finally{button.disabled=false}
 });
-$("#createRelay").addEventListener("click",()=>enterRoom("create"));
-$("#connectRelay").addEventListener("click",()=>enterRoom("join"));
 form.addEventListener("submit",async event=>{
- event.preventDefault();
- const body=input.value.trim(),sender=$("#displayName").value.trim(),sentRoom=roomId,sentTopic=activeTopic;
- if(!body||!client||!roomId||!connected||input.disabled)return;
- sendButton.disabled=true;
+ event.preventDefault();const body=input.value.trim(),sender=$("#displayName").value.trim();
+ if(!body||!sender||input.disabled)return;
+ const id=crypto.randomUUID(),current=room,topic=active,version=epoch;send.disabled=true;
  try{
-  const result=await client.from("crew_messages_secure").insert({room_id:sentRoom,topic:sentTopic,sender,body}).select("id,room_id,topic,sender,body,created_at").single();
+  const envelope=await C.seal(key,{body,sender},"message",current,topic,id);
+  const result=await client.from("encrypted_messages").insert({id,room_id:current,topic_id:topic,...envelope}).select().single();
   if(result.error)throw result.error;
-  if(roomId===sentRoom&&activeTopic===sentTopic){append(result.data);if(input.value.trim()===body)input.value="";drafts.delete(sentRoom+":"+sentTopic);input.focus()}
- }catch(error){setRelayStatus("Message was not sent: "+error.message,"error")}
- finally{sendButton.disabled=!connected||input.disabled}
+  if(version===epoch&&room===current&&active===topic){append(await decode(result.data));if(input.value.trim()===body)input.value=""}
+ }catch(error){status("Encrypted message was not sent: "+error.message,"error")}
+ finally{send.disabled=!connected||input.disabled}
 });
-$("#locate").addEventListener("click",()=>{const out=$("#coords"),note=$("#locationNote");if(!navigator.geolocation){out.textContent="Geolocation unavailable";return}out.textContent="Requesting permission…";navigator.geolocation.getCurrentPosition(pos=>{out.textContent=pos.coords.latitude.toFixed(5)+", "+pos.coords.longitude.toFixed(5);note.textContent="Accuracy about "+Math.round(pos.coords.accuracy)+" m · stored only in this view"},err=>{out.textContent=err.code===1?"Permission denied":"Location unavailable";note.textContent="Allow location access in browser settings and try again."},{enableHighAccuracy:true,timeout:12000,maximumAge:60000})});
-function net(){const online=navigator.onLine;$("#networkText").textContent=online?"Internet available":"Offline";$("#net").classList.toggle("online",online)}
-addEventListener("online",net);addEventListener("offline",net);net();setConnected(false);render();const saved=JSON.parse(localStorage.getItem(LOCAL_KEY)||"{}");$("#displayName").value=saved.sender||"";$("#roomCode").value=invitedCode||saved.code||"";if(invitedCode){$("#createRelay").hidden=true;setRelayStatus("Invitation received. Enter your name and tap Join crew. Maximum 13 devices.");}if(!configured())setRelayStatus("Add the public Supabase settings to frequency-config.js, then create or join a room.");if("serviceWorker"in navigator&&location.protocol!=="file:")navigator.serviceWorker.register("./sw.js").catch(()=>{});
-$("#copyInvite").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(inviteUrl($("#roomCode").value.trim()));setRelayStatus("Invitation link copied.","ok")}catch{setRelayStatus("Open the invitation link below and copy its address.")}});
+$("#copyInvite").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(url());status("Encrypted invitation copied. Share it privately.","ok")}catch{status("Open the invitation link and copy its complete address.")}});
+$("#locate").addEventListener("click",()=>{if(!navigator.geolocation)return;navigator.geolocation.getCurrentPosition(pos=>{$("#coords").textContent=pos.coords.latitude.toFixed(5)+", "+pos.coords.longitude.toFixed(5);$("#locationNote").textContent="Only on this device; never sent."},()=>{$("#coords").textContent="Location unavailable"})});
+function net(){$("#networkText").textContent=navigator.onLine?"Internet available":"Offline"}
+addEventListener("online",net);addEventListener("offline",net);net();enabled(false);render();
+if(params.has("invite")&&!params.has("key"))status("This old QR has no encryption key. Create an encrypted crew and share its new QR.","error");
+else if(secret&&invite)status("Encrypted invitation ready. Enter your name and tap Join crew.");
+else status("Create an encrypted crew. Old plaintext conversations remain archived separately.");
+if("serviceWorker"in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});
