@@ -1,1 +1,25 @@
-{"name":"FREQUENCY — Thailand 2026","short_name":"FREQUENCY","start_url":"./","scope":"./","display":"standalone","background_color":"#0b0d10","theme_color":"#0b0d10","description":"Private crew communication portal prototype","icons":[{"src":"./frequency-icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}
+{
+  "name": "FREQUENCY",
+  "short_name": "FREQUENCY",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b0d10",
+  "theme_color": "#0b0d10",
+  "description": "Private encrypted crew conversations and walkie-talkie",
+  "icons": [
+    {
+      "src": "./frequency-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./frequency-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "id": "./"
+}

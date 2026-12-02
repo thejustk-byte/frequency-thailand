@@ -1,5 +1,5 @@
-const CACHE = "frequency-shell-v9";
-const ASSETS = ["./", "./index.html", "./styles.css?v=5", "./crypto.js?v=1", "./voice.js?v=1", "./app.js?v=9", "./presence.js?v=1", "./app-shell.css?v=1", "./shell.js?v=1", "./frequency-config.js?v=3", "./manifest.webmanifest", "./frequency-icon.svg"];
+const CACHE = "frequency-shell-v10";
+const ASSETS = ["./", "./index.html", "./styles.css?v=5", "./crypto.js?v=1", "./voice.js?v=1", "./app.js?v=9", "./presence.js?v=1", "./app-shell.css?v=2", "./shell.js?v=1", "./frequency-config.js?v=3", "./manifest.webmanifest", "./frequency-icon.svg", "./install.js?v=1", "./frequency-192.png", "./frequency-512.png", "./frequency-apple-180.png"];
 self.addEventListener("install", event => event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting())));
 self.addEventListener("activate", event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith("frequency-shell-") && key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", event => {
