@@ -37,7 +37,7 @@ $("#registerPasskey").addEventListener("click",async()=>{
   if(typeof client.auth.registerPasskey!=="function")throw new Error("Passkeys are not available in this app version.");
   const result=await client.auth.registerPasskey();if(result.error)throw result.error;
   if(!result.data?.id)throw new Error("Registration was not confirmed.");
-  note.textContent="Passkey registered. This does not yet restrict admin actions; passkeys may sync to other devices.";
+  note.textContent="Passkey registered. Protected admin actions also require your PIN. Passkeys may sync to other devices.";
  }catch(error){note.textContent="Could not register passkey: "+error.message}
  finally{button.disabled=false}
 });
@@ -56,7 +56,7 @@ $("#pinForm").addEventListener("submit",async event=>{
   }
   const result=await security.unlock(pin);
   if(result!=="unlocked")throw new Error(({passkey_required:"Sign in using your owner passkey first.",not_enrolled:"Set your PIN first.",locked:"Too many attempts. Wait 15 minutes and try again.",invalid:"Incorrect PIN."})[result]||"Could not unlock.");
-  pinUnlocked=true;showOwnerControls();note.textContent="PIN test unlocked for up to 15 minutes. Server enforcement for admin actions is not active yet.";if(room)await list();
+  pinUnlocked=true;showOwnerControls();note.textContent="Admin access unlocked for up to 15 minutes.";if(room)await list();
  }catch(error){note.textContent=error.message}
  finally{buttons.forEach(button=>button.disabled=false)}
 });
