@@ -1,39 +1,28 @@
-# Silent Frequency
+# FREQUENCY encrypted crew messaging
 
-A lightweight, installable crew portal for Thailand 2026. Build 0.3 adds private room-based text relay. Push-to-talk, live location sharing, and end-to-end encryption are not included yet.
+Build 0.6 uses Web Crypto AES-256-GCM on the sending/receiving devices. New message text, sender display names and conversation names are encrypted before database insertion. The server stores ciphertext, 96-bit random IVs and version numbers. Authentication data binds each envelope to its crew, conversation, record ID and payload type, preventing moving a valid encrypted message into another conversation.
 
-## What is working
+## Start an encrypted crew
 
-- Mobile-first PWA app shell and offline caching
-- Opt-in, device-local location lookup
-- Supabase-backed, real-time text messages for authenticated room members
-- Anonymous device accounts: no email or password required for the test crew
-- Room codes stored only as one-way hashes in the database
+Open the current HTTPS app, enter your name, and choose **Create encrypted crew + QR**. Share the new QR privately. Each friend scans it and chooses **Join crew**. Existing invitations without an encryption key cannot join the new encrypted crew. The original 13-device limit applies.
 
-## Privacy boundary
+The 256-bit shared crew key is generated with the browser cryptographic random generator. It travels in the invite URL fragment, which normal HTTP requests do not send to the server. The app stores the invite and key in browser local storage. Keep a private backup of the complete invitation: clearing browser storage loses that device's key; there is no server key recovery. This app does not upload the key or place it in query parameters.
 
-Each phone gets an anonymous Supabase identity. Only a user who has joined a room can read or send that room’s messages. A room code is still not end-to-end encryption: Supabase hosts message content, and room-code holders can join. Use a long, private code and do not send highly sensitive information.
+## Boundaries and threat model
 
-Never put a Supabase **secret** or service-role key in this repository, browser, or `frequency-config.js`. The project URL and publishable key are intended to be present in browser apps; they are not secret.
+- This is shared-key group encryption, not Signal/MLS. Anyone with the QR/key can decrypt all that crew's history, including future messages until the crew moves to a new key. There is no forward secrecy, automatic member removal/rekey, device verification or cryptographic proof of individual sender identity.
+- Membership, anonymous user IDs, message IDs, timestamps, sizes, topic IDs and traffic patterns remain visible to Supabase. HTTPS and the database RLS policies still matter.
+- Existing plaintext tables and backups remain plaintext. They are preserved separately, not automatically migrated or erased. New encrypted crews use separate ciphertext-only tables, and an RLS rule rejects legacy readable-message writes into them.
+- Anyone controlling an unlocked device, compromised browser/extension, or the JavaScript delivered by the app host can access content/key material. Version-pinned external scripts have integrity hashes, but this cannot protect against compromise of the app host itself.
+- Location remains device-local. Voice/PTT is disabled and is not covered by this text encryption implementation.
+- This custom implementation has not undergone an independent security audit. Do not treat it as an audited secure messenger.
 
-## One-time Supabase setup
+## Database
 
-1. Create a Supabase project.
-2. In **Authentication → Providers**, enable **Anonymous sign-ins**.
-3. In **SQL Editor**, run [001_crew_messages.sql](supabase/001_crew_messages.sql), then [002_private_rooms.sql](supabase/002_private_rooms.sql).
-4. In **Project Settings → API Keys**, copy the Project URL and the **publishable** key into [frequency-config.js](frequency-config.js). Do not use a secret key.
-5. Deploy this branch to GitHub Pages, or merge it into the branch your existing Pages site serves.
+Apply migrations 001 through 005 in order. Anonymous Supabase sign-ins must be enabled. Only the Supabase project URL and publishable key belong in frequency-config.js; never use a service-role or secret key.
 
-## Two-phone test
+## Verification
 
-1. Open the deployed HTTPS site on phone A and phone B.
-2. On phone A, enter a name and a long room code, then tap **Create room**.
-3. On phone B, enter a different name and the identical room code, then tap **Join room**.
-4. Wait for “Private room connected” on both phones.
-5. Send a short message from each phone. It should appear immediately on both phones and persist after reload.
+Envelope tests cover round trips, wrong-key rejection, altered ciphertext and cross-conversation substitution. Live tests must cover two-client delivery, history reload, topic switching, and inspecting stored rows for absence of readable message/sender/topic fields.
 
-If either phone cannot connect, confirm anonymous sign-ins are enabled, the migrations completed, Realtime is enabled for `crew_messages_secure`, and both phones have internet access.
-
-## Next milestone: push-to-talk
-
-Voice should be separate: authenticated membership, WebRTC signaling, a STUN/TURN service, microphone-permission UX, and background/mobile reliability. A static GitHub Pages app alone cannot safely deliver that transport.
+References: [Web Crypto encrypt](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/encrypt), [AES-GCM parameters](https://developer.mozilla.org/en-US/docs/Web/API/AesGcmParams).
