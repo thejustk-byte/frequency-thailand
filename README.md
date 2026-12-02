@@ -14,7 +14,7 @@ The 256-bit shared crew key is generated with the browser cryptographic random g
 - Membership, anonymous user IDs, message IDs, timestamps, sizes, topic IDs and traffic patterns remain visible to Supabase. HTTPS and the database RLS policies still matter.
 - Existing plaintext tables and backups remain plaintext. They are preserved separately, not automatically migrated or erased. New encrypted crews use separate ciphertext-only tables, and an RLS rule rejects legacy readable-message writes into them.
 - Anyone controlling an unlocked device, compromised browser/extension, or the JavaScript delivered by the app host can access content/key material. Version-pinned external scripts have integrity hashes, but this cannot protect against compromise of the app host itself.
-- Location remains device-local. Voice/PTT is disabled and is not covered by this text encryption implementation.
+- Location remains device-local. Live PTT uses peer-to-peer WebRTC DTLS-SRTP media encryption and AES-GCM-encrypted SDP/ICE signaling. Audio is not stored as messages or recordings. The same shared-key identity limitations apply.
 - This custom implementation has not undergone an independent security audit. Do not treat it as an audited secure messenger.
 
 ## Database
@@ -26,3 +26,15 @@ Apply migrations 001 through 005 in order. Anonymous Supabase sign-ins must be e
 Envelope tests cover round trips, wrong-key rejection, altered ciphertext and cross-conversation substitution. Live tests must cover two-client delivery, history reload, topic switching, and inspecting stored rows for absence of readable message/sender/topic fields.
 
 References: [Web Crypto encrypt](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/encrypt), [AES-GCM parameters](https://developer.mozilla.org/en-US/docs/Web/API/AesGcmParams).
+
+## Live push-to-talk (Build 0.7)
+
+Join the encrypted crew, select a conversation and tap **Join voice** on each phone. Allow microphone permission. Wait until voice connections are ready, then hold **Hold to speak**. Release to mute. Leave voice to release the microphone. A 30-second cutoff prevents an indefinitely held button. Switching conversations or hiding the app leaves voice.
+
+Each browser connects directly to the other participating browsers (a mesh). Audio is encrypted between endpoints using WebRTC DTLS-SRTP. Offers, answers and ICE candidates are encrypted with the crew key before Supabase stores/relays them. Voice presence, endpoint addresses after decryption, timings, membership and routing identifiers are metadata, not hidden from every participant or server. Signaling has a short application acceptance window; active clients remove their own stored signals older than two minutes. Crashed clients can leave stale encrypted rows until later cleanup.
+
+The current default uses Cloudflare's documented STUN endpoint, with no TURN relay configured. Direct connections can fail on cellular networks, symmetric NAT or restricted Wi-Fi. Do not consider voice reliable for an event until tested on the actual phones/networks. A future TURN integration must issue short-lived credentials from a trusted backend; never place a provider API secret in browser config.
+
+Validation: mocked-track tests verify no transmit without a connected peer, hold/release mute, the safety cutoff, teardown and encrypted signaling envelopes. Actual microphone/audio quality and mobile autoplay need the two-phone test. Keep phones apart or use headphones during testing.
+
+References: [Cloudflare STUN/TURN endpoints](https://developers.cloudflare.com/realtime/turn/), [WebRTC security](https://www.w3.org/TR/webrtc/#privacy-and-security-considerations).
