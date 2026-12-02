@@ -99,7 +99,10 @@ revoke all on function public.join_crew_room(text) from public;
 grant execute on function public.create_crew_room(text) to authenticated;
 grant execute on function public.join_crew_room(text) to authenticated;
 
-do $$
+grant select on public.crew_room_members to authenticated;
+grant select, insert on public.crew_messages_secure to authenticated;
+
+do $
 begin
   alter publication supabase_realtime add table public.crew_messages_secure;
 exception when duplicate_object then null;
