@@ -1,46 +1,39 @@
-
 # Silent Frequency
 
-*A space for thoughts, connections, and conversations that resonate.*
+A lightweight, installable crew portal for Thailand 2026. Build 0.3 adds private room-based text relay. Push-to-talk, live location sharing, and end-to-end encryption are not included yet.
 
-## About
+## What is working
 
-Silent Frequency is a collaborative creative project exploring the connection between people, thoughts, emotions, and shared experiences.
+- Mobile-first PWA app shell and offline caching
+- Opt-in, device-local location lookup
+- Supabase-backed, real-time text messages for authenticated room members
+- Anonymous device accounts: no email or password required for the test crew
+- Room codes stored only as one-way hashes in the database
 
-It's built around a simple idea: meaningful connections don't always need constant communication. Sometimes, understanding exists in the spaces between words.
+## Privacy boundary
 
-## Vision
+Each phone gets an anonymous Supabase identity. Only a user who has joined a room can read or send that room’s messages. A room code is still not end-to-end encryption: Supabase hosts message content, and room-code holders can join. Use a long, private code and do not send highly sensitive information.
 
-To create a digital space that reflects authenticity, individuality, expression, and connection.
+Never put a Supabase **secret** or service-role key in this repository, browser, or `frequency-config.js`. The project URL and publishable key are intended to be present in browser apps; they are not secret.
 
-## Collaboration
+## One-time Supabase setup
 
-This project is open to collaborative contributions.
+1. Create a Supabase project.
+2. In **Authentication → Providers**, enable **Anonymous sign-ins**.
+3. In **SQL Editor**, run [001_crew_messages.sql](supabase/001_crew_messages.sql), then [002_private_rooms.sql](supabase/002_private_rooms.sql).
+4. In **Project Settings → API Keys**, copy the Project URL and the **publishable** key into [frequency-config.js](frequency-config.js). Do not use a secret key.
+5. Deploy this branch to GitHub Pages, or merge it into the branch your existing Pages site serves.
 
-Contributors can participate in:
-- Ideas and creative direction
-- Content and storytelling
-- Design and user experience
-- Development and experimentation
+## Two-phone test
 
-## Getting Started
+1. Open the deployed HTTPS site on phone A and phone B.
+2. On phone A, enter a name and a long room code, then tap **Create room**.
+3. On phone B, enter a different name and the identical room code, then tap **Join room**.
+4. Wait for “Private room connected” on both phones.
+5. Send a short message from each phone. It should appear immediately on both phones and persist after reload.
 
-1. Accept the GitHub repository invitation.
-2. Clone the repository.
-3. Explore the existing files and project structure.
-4. Create a separate branch before making changes.
-5. Commit and push your contributions.
-6. Submit a Pull Request for review.
+If either phone cannot connect, confirm anonymous sign-ins are enabled, the migrations completed, Realtime is enabled for `crew_messages_secure`, and both phones have internet access.
 
-## Contributors
+## Next milestone: push-to-talk
 
-- Project Creator
-- Collaborators
-
-## Project Status
-
-Currently in development.
-
----
-
-*Find your frequency. Connect beyond the noise.*
+Voice should be separate: authenticated membership, WebRTC signaling, a STUN/TURN service, microphone-permission UX, and background/mobile reliability. A static GitHub Pages app alone cannot safely deliver that transport.
