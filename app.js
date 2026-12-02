@@ -9,7 +9,7 @@ $("#displayName").value=saved.name||"";
 function status(text,kind=""){ $("#relayStatus").textContent=text;$("#relayStatus").dataset.kind=kind}
 function enabled(yes){input.disabled=!yes;send.disabled=!yes;$("#joinVoice").disabled=!yes;$("#chatTag").textContent=yes?"ENCRYPTED · LIVE":"DISCONNECTED"}
 function persist(){localStorage.setItem(PROFILE,JSON.stringify({name:$("#displayName").value.trim(),secret,invite}))}
-function url(){return location.origin+location.pathname+"?build=9#invite="+encodeURIComponent(invite)+"&key="+encodeURIComponent(secret)}
+function url(){return location.origin+location.pathname+"?build=11#invite="+encodeURIComponent(invite)+"&key="+encodeURIComponent(secret)}
 function showInvite(){
  $("#invitePanel").hidden=false;$("#inviteQr").replaceChildren();
  $("#inviteLink").href=url();$("#inviteLink").textContent="Open encrypted crew invitation";
@@ -17,10 +17,10 @@ function showInvite(){
 }
 async function auth(){
  if(!crypto.subtle)throw new Error("Encryption requires HTTPS and a supported browser.");
- if(!client){const cfg=window.FREQUENCY_CONFIG;client=supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey)}
- const session=await client.auth.getSession();if(session.error)throw session.error;
- if(!session.data.session){const result=await client.auth.signInAnonymously();if(result.error)throw result.error}
+ client=FrequencyAccess.client;
+ await FrequencyAccess.requireUser();
 }
+
 function render(){
  list.replaceChildren();
  if(!messages.length){const el=document.createElement("div");el.className="empty";el.textContent="No encrypted messages in this conversation yet.";list.append(el)}
@@ -84,7 +84,7 @@ async function enter(mode){
   if(flag.error)throw flag.error;if(!flag.data.encrypted)throw new Error("This is an older plaintext crew. Create an encrypted crew and share its new QR.");
   if(mode==="create")for(const name of ["General","Tomorrowland","Chiang Mai"])await addTopic(name);
   await loadTopics();if(!topics.length)throw new Error("No encrypted conversations found. Ask the creator to finish setting up this crew.");
-  active=topics[0].id;options();showInvite();persist();$("#topicPanel").hidden=false;
+  active=topics[0].id;options();showInvite();persist();$("#topicPanel").hidden=false;await FrequencyAccess.roomChanged(room);
   $("#welcome").hidden=true;$("#crewHome").hidden=false;$("#hero").hidden=true;
   presence=new FrequencyPresence({client,key,room,name});
   presence.start().catch(()=>{$("#presenceNote").textContent="Member status unavailable. You can still chat."});
@@ -158,4 +158,11 @@ addEventListener("pagehide",()=>{voice?.talk(false);voice?.stream?.getTracks().f
 document.addEventListener("visibilitychange",()=>{if(document.hidden)leaveVoice()});
 
 $("#backConversations").addEventListener("click",async()=>{await leaveVoice();chatOpen=false;$("#homeView").hidden=false;$("#chatView").hidden=true});
-if(saved.name&&saved.invite===invite&&saved.secret===secret&&invite&&secret){status("Opening your crew…");enter("join")}
+FrequencyAccess.beforeEmail=persist;
+(async()=>{
+ try{const verified=await FrequencyAccess.init();
+ if(verified&&saved.name&&invite&&secret){status("Opening your crew…");await enter("join")}
+ else if(verified)status("Email verified. Open your crew’s private QR to join, or create a crew if you are the owner.");
+ else status("Sign in with the email approved by your crew owner.");
+ }catch(error){status(error.message,"error")}
+})();
