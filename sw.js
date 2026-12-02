@@ -1,5 +1,5 @@
-const CACHE = "frequency-shell-v6";
-const ASSETS = ["./", "./index.html", "./styles.css?v=5", "./app.js?v=6", "./frequency-config.js?v=3", "./manifest.webmanifest", "./frequency-icon.svg"];
+const CACHE = "frequency-shell-v7";
+const ASSETS = ["./", "./index.html", "./styles.css?v=5", "./crypto.js?v=1", "./app.js?v=7", "./frequency-config.js?v=3", "./manifest.webmanifest", "./frequency-icon.svg"];
 self.addEventListener("install", event => event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting())));
 self.addEventListener("activate", event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith("frequency-shell-") && key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", event => {
