@@ -38,3 +38,9 @@ The current default uses Cloudflare's documented STUN endpoint, with no TURN rel
 Validation: mocked-track tests verify no transmit without a connected peer, hold/release mute, the safety cutoff, teardown and encrypted signaling envelopes. Actual microphone/audio quality and mobile autoplay need the two-phone test. Keep phones apart or use headphones during testing.
 
 References: [Cloudflare STUN/TURN endpoints](https://developers.cloudflare.com/realtime/turn/), [WebRTC security](https://www.w3.org/TR/webrtc/#privacy-and-security-considerations).
+
+## App-style mobile UI and presence (Build 0.8)
+
+Chats, People and Settings use separate views with a fixed bottom navigation. The QR is under Settings; voice controls belong to each chat. Returning devices reconnect using their saved encrypted invitation. The shell uses safe-area insets, dynamic viewport/keyboard sizing, independently scrolling conversations and reduced-motion support. No native iOS/Android installation is required.
+
+Apply migration 007_member_presence.sql after 006. People shows members who have opened this version. Names are AES-GCM encrypted; activity, user identifiers and server-stamped heartbeats are metadata. Green means foreground with a recent heartbeat; amber means background or heartbeat older than 45 seconds; red means heartbeat older than 90 seconds or this device is offline. Red is not a physical/geographic zone measurement. Browser throttling, sleep or network delays can make presence approximate. Multiple sessions of one identity are aggregated by best current status. Presence does not bypass the existing crew size limit.
