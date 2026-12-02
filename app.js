@@ -39,7 +39,7 @@ async function decode(row){
 function append(m){if(!messages.some(x=>x.id===m.id)){messages.push(m);messages.sort((a,b)=>a.created_at.localeCompare(b.created_at));messages=messages.slice(-60);render()}}
 function options(){
  const buttons=$("#conversationList");buttons.replaceChildren();
- for(const t of topics){const button=document.createElement("button");button.type="button";button.className="conversation-card";button.textContent=t.name+" →";button.addEventListener("click",()=>{chatOpen=true;switchTopic(t.id)});buttons.append(button)}
+ for(const t of topics){const button=document.createElement("button");button.type="button";button.className="conversation-card";button.textContent=t.name;button.addEventListener("click",()=>{chatOpen=true;switchTopic(t.id)});buttons.append(button)}
  const el=$("#topicSelect");el.replaceChildren();
  for(const t of topics){const option=document.createElement("option");option.value=t.id;option.textContent=t.name;el.append(option)}
  el.value=active;
