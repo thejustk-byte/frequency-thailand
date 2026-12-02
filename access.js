@@ -1,7 +1,7 @@
 globalThis.FrequencyAccess=(()=>{
 "use strict";
 const $=s=>document.querySelector(s);
-const cfg=FREQUENCY_CONFIG,client=supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);
+const cfg=FREQUENCY_CONFIG,client=supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey,{auth:{experimental:{passkey:true}}});
 let user=null,owner=false,room="",sending=false;
 async function init(){
  const result=await client.auth.getUser();user=result.data?.user||null;
@@ -13,6 +13,7 @@ async function init(){
  $("#accountLabel").textContent=verified?user.email+(owner?" · Owner":" · Member"):"Not signed in";
  $("#createRelay").closest("details").hidden=!owner;
  $("#ownerAccess").hidden=!owner;
+ $("#ownerPasskey").hidden=!owner;
  return verified;
 }
 async function requireUser(){if(!await init())throw new Error("Sign in with your verified email first.");return user}
@@ -23,6 +24,28 @@ async function list(){
  for(const row of r.data){const li=document.createElement("li");li.textContent=row.email;el.append(li)}
  $("#approvalCount").textContent=r.data.length+" of 12 member emails approved";
 }
+$("#registerPasskey").addEventListener("click",async()=>{
+ const button=$("#registerPasskey"),note=$("#passkeyStatus");button.disabled=true;
+ try{
+  if(!owner)throw new Error("Sign in as the verified owner first.");
+  if(!window.isSecureContext || !window.PublicKeyCredential)throw new Error("Passkeys require HTTPS and a supported browser.");
+  if(typeof client.auth.registerPasskey!=="function")throw new Error("Passkeys are not available in this app version.");
+  const result=await client.auth.registerPasskey();if(result.error)throw result.error;
+  if(!result.data?.id)throw new Error("Registration was not confirmed.");
+  note.textContent="Passkey registered. This does not yet restrict admin actions; passkeys may sync to other devices.";
+ }catch(error){note.textContent="Could not register passkey: "+error.message}
+ finally{button.disabled=false}
+});
+$("#passkeySignIn").addEventListener("click",async()=>{
+ const button=$("#passkeySignIn");button.disabled=true;
+ try{
+  if(typeof client.auth.signInWithPasskey!=="function")throw new Error("Passkeys are not available in this app version.");
+  const result=await client.auth.signInWithPasskey();if(result.error)throw result.error;
+  const check=await client.rpc("crew_owner");
+  if(check.error||check.data!==true){await client.auth.signOut();throw new Error("That passkey does not belong to the crew owner.")}
+  location.reload();
+ }catch(error){$("#authHint").textContent="Passkey sign-in failed: "+error.message;button.disabled=false}
+});
 $("#emailSignIn").addEventListener("click",async()=>{
  if(sending)return;const email=$("#emailAddress").value.trim();
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){$("#authHint").textContent="Enter a valid email address.";return}
