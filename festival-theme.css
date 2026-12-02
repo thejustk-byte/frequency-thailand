@@ -1,0 +1,87 @@
+/* Festival Journey: atmospheric layers only; no interaction or access changes. */
+:root {
+  --festival-aqua: #79f6dd;
+  --festival-pink: #fa8ada;
+  --festival-sun: #ffc77c;
+  --festival-ink: #0e1020;
+}
+body {
+  background: #100f1b;
+  isolation: isolate;
+}
+body::before, body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+body::before {
+  background: linear-gradient(180deg, #090b15a8, #0e1020c7 53%, #0b0d17ed), url('./festival-journey.jpg') center 44% / cover no-repeat;
+  transform: scale(1.04);
+  animation: festival-drift 32s ease-in-out infinite alternate;
+}
+body::after {
+  background: radial-gradient(circle at 12% 20%, #67f1d019, transparent 38%), radial-gradient(circle at 88% 78%, #c965ee1f, transparent 38%);
+  animation: festival-glow 12s ease-in-out infinite alternate;
+}
+.brand-mark {
+  color: #161123;
+  background: linear-gradient(135deg, var(--festival-sun), var(--festival-pink) 54%, var(--festival-aqua));
+  box-shadow: 0 8px 24px #f769c835, inset 0 1px 2px #fff9;
+}
+.brand small, .eyebrow { color: var(--festival-aqua); letter-spacing: .16em; }
+.hero h1 em { color: var(--festival-sun); }
+.panel, .view {
+  background: linear-gradient(145deg, #25283bd9, #111527e8);
+  border-color: #e7dbff38;
+  box-shadow: 0 20px 44px #03031390, inset 0 1px 0 #ffffff26;
+}
+.crew-heading h2 { color: #fff8ef; }
+.status, .tag { border-color: #91ffe647; background: #101b28ba; }
+.conversation-card, .conversation-card:nth-child(2n), .conversation-card:nth-child(3n) {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(120deg, #6d3d7ec9, #313c64e0 55%, #16655cbb);
+  border-color: #f5d0ff40;
+  box-shadow: 0 12px 22px #06030e70, inset 0 1px 0 #fff4;
+  transform: perspective(800px) rotateX(2deg);
+}
+.conversation-card::after {
+  content: "✦";
+  position: absolute;
+  right: 18px;
+  top: 14px;
+  color: var(--festival-sun);
+  font-size: 18px;
+}
+.conversation-card:nth-child(2n) { background: linear-gradient(120deg, #284d78ed, #245c69d9, #9e5b76bb); }
+.conversation-card:nth-child(3n) { background: linear-gradient(120deg, #775343eb, #6a3c6bdc, #253d68d9); }
+.tabbar { background: #121525ed; border-color: #f6d4ff33; box-shadow: 0 12px 30px #080511a6, inset 0 1px 0 #fff3; }
+.tabbar button[aria-current="page"] { color: #1b1527; background: linear-gradient(115deg, #f8bd97, #f4a8e6 60%, #9ff6e3); }
+.secondary, .composer button { background: linear-gradient(115deg, #ffca89, #f69ee4 58%, #9cf3df); color: #22192c; }
+.secondary:disabled, .composer button:disabled { opacity: .5; }
+input, .composer input { background: #0b1020d9; border-color: #e6ceff45; color: #fff; }
+input::placeholder { color: #bcb6c9; }
+.hint { color: #d1cbd9; }
+.bubble { background: #352942; border-color: #e3a5d247; color: #fff; }
+.bubble b { color: var(--festival-aqua); }
+.bubble time { color: #d8cadb; }
+.ptt { box-shadow: 0 12px 32px #bb4fbd45, inset 0 2px 1px #ffffff69; }
+@keyframes festival-drift { from { transform: scale(1.04) translate3d(0, 0, 0); } to { transform: scale(1.09) translate3d(0, -1%, 0); } }
+@keyframes festival-glow { from { opacity: .55; } to { opacity: 1; } }
+@media (max-height: 900px) {
+  .shell { padding-top: max(10px, env(safe-area-inset-top)); }
+  .topbar { margin-bottom: 4px; min-height: 42px; }
+  .hero { padding: 4px 0 6px; }
+  .hero h1 { font-size: clamp(32px, 8vw, 42px); margin: 7px 0; }
+  .hero p { margin: 5px 0; font-size: 14px; }
+  .panel { padding: 14px; }
+  .panel label { margin: 6px 0 5px; }
+  .panel input { padding: 10px 12px; }
+  .panel .hint { margin: 7px 0; }
+  .panel details { margin: 5px 0; padding-bottom: 2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}
