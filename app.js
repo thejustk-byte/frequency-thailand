@@ -6,7 +6,7 @@ let saved={};try{saved=JSON.parse(localStorage.getItem(PROFILE)||"{}")}catch{}
 secret=params.get("key")||saved.secret||"";invite=params.get("invite")||saved.invite||"";
 $("#displayName").value=saved.name||"";
 function status(text,kind=""){ $("#relayStatus").textContent=text;$("#relayStatus").dataset.kind=kind}
-function enabled(yes){input.disabled=!yes;send.disabled=!yes;$("#chatTag").textContent=yes?"ENCRYPTED · LIVE":"DISCONNECTED"}
+function enabled(yes){input.disabled=!yes;send.disabled=!yes;$("#joinVoice").disabled=!yes;$("#chatTag").textContent=yes?"ENCRYPTED · LIVE":"DISCONNECTED"}
 function persist(){localStorage.setItem(PROFILE,JSON.stringify({name:$("#displayName").value.trim(),secret,invite}))}
 function url(){return location.origin+location.pathname+"?build=7#invite="+encodeURIComponent(invite)+"&key="+encodeURIComponent(secret)}
 function showInvite(){
@@ -55,6 +55,7 @@ async function addTopic(name){
  if(result.error)throw result.error;return id;
 }
 async function switchTopic(id){
+ await leaveVoice();
  const version=++epoch,current=room;active=id;input.value="";messages=[];render();enabled(false);options();
  $("#conversationTitle").textContent=topics.find(t=>t.id===id)?.name||"Conversation";status("Decrypting conversation…");
  const result=await client.from("encrypted_messages").select("*").eq("room_id",current).eq("topic_id",id).order("created_at",{ascending:false}).limit(60);
@@ -67,6 +68,7 @@ async function switchTopic(id){
  }catch{if(version===epoch){enabled(false);status("Cannot decrypt this conversation. Use the correct encrypted crew invitation.","error")}}
 }
 async function enter(mode){
+ await leaveVoice();
  const name=$("#displayName").value.trim();if(!name){status("Enter your name.","error");return}
  $("#createRelay").disabled=true;$("#connectRelay").disabled=true;enabled(false);connected=false;++epoch;
  try{
@@ -125,3 +127,26 @@ if(params.has("invite")&&!params.has("key"))status("This old QR has no encryptio
 else if(secret&&invite)status("Encrypted invitation ready. Enter your name and tap Join crew.");
 else status("Create an encrypted crew. Old plaintext conversations remain archived separately.");
 if("serviceWorker"in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});
+
+let voice=null;
+function voiceStatus(text){$("#voiceStatus").textContent=text}
+function voiceReady(yes){$("#pttButton").disabled=!yes}
+function voiceTalking(yes){$("#pttButton").classList.toggle("talking",yes);$("#pttLabel").textContent=yes?"TRANSMITTING · RELEASE TO STOP":"HOLD TO SPEAK"}
+async function leaveVoice(){if(voice){const old=voice;voice=null;await old.leave()}$("#leaveVoice").hidden=true;$("#joinVoice").hidden=false;$("#pttButton").disabled=true}
+$("#joinVoice").addEventListener("click",async()=>{
+ if(!room||!active||!connected||voice)return;
+ $("#joinVoice").disabled=true;
+ const newVoice=new FrequencyVoice({client,key,room,topic:active,onStatus:voiceStatus,onReady:voiceReady,onTalking:voiceTalking});voice=newVoice;
+ try{await newVoice.join();if(voice===newVoice){$("#joinVoice").hidden=true;$("#leaveVoice").hidden=false}}
+ catch(error){voice=null;voiceStatus(error.name==="NotAllowedError"?"Microphone permission denied. Allow it in browser settings and rejoin.":error.message)}
+ finally{$("#joinVoice").disabled=!connected}
+});
+$("#leaveVoice").addEventListener("click",leaveVoice);
+const ptt=$("#pttButton");
+ptt.addEventListener("pointerdown",event=>{if(ptt.disabled)return;event.preventDefault();ptt.setPointerCapture(event.pointerId);voice?.talk(true)});
+for(const type of ["pointerup","pointercancel","lostpointercapture"])ptt.addEventListener(type,()=>voice?.talk(false));
+ptt.addEventListener("keydown",event=>{if([" ","Enter"].includes(event.key)&&!event.repeat){event.preventDefault();voice?.talk(true)}});
+ptt.addEventListener("keyup",()=>voice?.talk(false));
+addEventListener("blur",()=>voice?.talk(false));
+addEventListener("pagehide",()=>{voice?.talk(false);voice?.stream?.getTracks().forEach(track=>track.stop())});
+document.addEventListener("visibilitychange",()=>{if(document.hidden)leaveVoice()});
