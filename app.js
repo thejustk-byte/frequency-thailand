@@ -1,5 +1,6 @@
 const $=s=>document.querySelector(s), C=FrequencyCrypto, PROFILE="frequency-encrypted-profile-v1";
 const list=$("#messages"),input=$("#messageInput"),form=$("#messageForm"),send=form.querySelector("button");
+let presence=null,chatOpen=false;
 let client,key,room="",secret="",invite="",channel,topics=[],active="",messages=[],connected=false,epoch=0;
 const params=new URLSearchParams(location.hash.slice(1));
 let saved={};try{saved=JSON.parse(localStorage.getItem(PROFILE)||"{}")}catch{}
@@ -8,7 +9,7 @@ $("#displayName").value=saved.name||"";
 function status(text,kind=""){ $("#relayStatus").textContent=text;$("#relayStatus").dataset.kind=kind}
 function enabled(yes){input.disabled=!yes;send.disabled=!yes;$("#joinVoice").disabled=!yes;$("#chatTag").textContent=yes?"ENCRYPTED · LIVE":"DISCONNECTED"}
 function persist(){localStorage.setItem(PROFILE,JSON.stringify({name:$("#displayName").value.trim(),secret,invite}))}
-function url(){return location.origin+location.pathname+"?build=7#invite="+encodeURIComponent(invite)+"&key="+encodeURIComponent(secret)}
+function url(){return location.origin+location.pathname+"?build=9#invite="+encodeURIComponent(invite)+"&key="+encodeURIComponent(secret)}
 function showInvite(){
  $("#invitePanel").hidden=false;$("#inviteQr").replaceChildren();
  $("#inviteLink").href=url();$("#inviteLink").textContent="Open encrypted crew invitation";
@@ -37,6 +38,8 @@ async function decode(row){
 }
 function append(m){if(!messages.some(x=>x.id===m.id)){messages.push(m);messages.sort((a,b)=>a.created_at.localeCompare(b.created_at));messages=messages.slice(-60);render()}}
 function options(){
+ const buttons=$("#conversationList");buttons.replaceChildren();
+ for(const t of topics){const button=document.createElement("button");button.type="button";button.className="conversation-card";button.textContent=t.name+" →";button.addEventListener("click",()=>{chatOpen=true;switchTopic(t.id)});buttons.append(button)}
  const el=$("#topicSelect");el.replaceChildren();
  for(const t of topics){const option=document.createElement("option");option.value=t.id;option.textContent=t.name;el.append(option)}
  el.value=active;
@@ -57,7 +60,7 @@ async function addTopic(name){
 async function switchTopic(id){
  await leaveVoice();
  const version=++epoch,current=room;active=id;input.value="";messages=[];render();enabled(false);options();
- $("#conversationTitle").textContent=topics.find(t=>t.id===id)?.name||"Conversation";status("Decrypting conversation…");
+ $("#conversationTitle").textContent=topics.find(t=>t.id===id)?.name||"Conversation";$("#homeView").hidden=chatOpen;$("#chatView").hidden=!chatOpen;status("Loading conversation…");
  const result=await client.from("encrypted_messages").select("*").eq("room_id",current).eq("topic_id",id).order("created_at",{ascending:false}).limit(60);
  if(result.error){if(version===epoch)status(result.error.message,"error");return}
  try{
@@ -68,7 +71,7 @@ async function switchTopic(id){
  }catch{if(version===epoch){enabled(false);status("Cannot decrypt this conversation. Use the correct encrypted crew invitation.","error")}}
 }
 async function enter(mode){
- await leaveVoice();
+ await leaveVoice();if(presence){presence.stop();presence=null}chatOpen=false;
  const name=$("#displayName").value.trim();if(!name){status("Enter your name.","error");return}
  $("#createRelay").disabled=true;$("#connectRelay").disabled=true;enabled(false);connected=false;++epoch;
  try{
@@ -82,6 +85,9 @@ async function enter(mode){
   if(mode==="create")for(const name of ["General","Tomorrowland","Chiang Mai"])await addTopic(name);
   await loadTopics();if(!topics.length)throw new Error("No encrypted conversations found. Ask the creator to finish setting up this crew.");
   active=topics[0].id;options();showInvite();persist();$("#topicPanel").hidden=false;
+  $("#welcome").hidden=true;$("#crewHome").hidden=false;$("#hero").hidden=true;
+  presence=new FrequencyPresence({client,key,room,name});
+  presence.start().catch(()=>{$("#presenceNote").textContent="Member status unavailable. You can still chat."});
   const current=room;
   channel=client.channel("encrypted-crew-"+current)
    .on("postgres_changes",{event:"INSERT",schema:"public",table:"encrypted_messages",filter:"room_id=eq."+current},async event=>{
@@ -95,16 +101,16 @@ async function enter(mode){
     if(state==="SUBSCRIBED"){connected=true;await switchTopic(active)}
     else if(["CHANNEL_ERROR","CLOSED","TIMED_OUT"].includes(state)){connected=false;enabled(false);status("Connection interrupted. Rejoin to reconnect.","error")}
    });
- }catch(error){enabled(false);$("#topicPanel").hidden=true;status(error.name==="OperationError"?"Wrong encryption key or modified data. Ask for the correct QR.":error.message,"error")}
+ }catch(error){enabled(false);$("#topicPanel").hidden=true;$("#welcome").hidden=false;$("#crewHome").hidden=true;status(error.name==="OperationError"?"Wrong encryption key or modified data. Ask for the correct QR.":error.message,"error")}
  finally{$("#createRelay").disabled=false;$("#connectRelay").disabled=false}
 }
 $("#createRelay").addEventListener("click",()=>enter("create"));
 $("#connectRelay").addEventListener("click",()=>enter("join"));
-$("#topicSelect").addEventListener("change",e=>switchTopic(e.target.value));
+$("#topicSelect").addEventListener("change",e=>{chatOpen=true;switchTopic(e.target.value)});
 $("#newTopicForm").addEventListener("submit",async event=>{
  event.preventDefault();const name=$("#newTopicName").value.trim();if(!name||!room||!connected)return;
  const button=event.currentTarget.querySelector("button");button.disabled=true;
- try{const id=await addTopic(name);await loadTopics();$("#newTopicName").value="";await switchTopic(id)}
+ try{const id=await addTopic(name);await loadTopics();$("#newTopicName").value="";chatOpen=true;await switchTopic(id)}
  catch(error){status(error.message,"error")}finally{button.disabled=false}
 });
 form.addEventListener("submit",async event=>{
@@ -150,3 +156,6 @@ ptt.addEventListener("keyup",()=>voice?.talk(false));
 addEventListener("blur",()=>voice?.talk(false));
 addEventListener("pagehide",()=>{voice?.talk(false);voice?.stream?.getTracks().forEach(track=>track.stop())});
 document.addEventListener("visibilitychange",()=>{if(document.hidden)leaveVoice()});
+
+$("#backConversations").addEventListener("click",async()=>{await leaveVoice();chatOpen=false;$("#homeView").hidden=false;$("#chatView").hidden=true});
+if(saved.name&&saved.invite===invite&&saved.secret===secret&&invite&&secret){status("Opening your crew…");enter("join")}
